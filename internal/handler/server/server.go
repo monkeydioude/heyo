@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"sync"
 
 	"github.com/monkeydioude/heyo/internal/model"
 	"github.com/monkeydioude/heyo/pkg/rpc"
@@ -15,8 +14,7 @@ import (
 type HeyoServer struct {
 	rpc.UnimplementedBrokerServer
 	clientFactory *model.ClientFactory
-	clients       model.Clients
-	mutex         sync.Mutex
+	clients       *model.Clients
 	ctx           context.Context
 }
 
@@ -46,15 +44,13 @@ func (hs *HeyoServer) Subscription(
 	subscriber *rpc.Subscriber,
 	res grpc.ServerStreamingServer[rpc.Message],
 ) error {
-	hs.mutex.Lock()
 	client := hs.clientFactory.NewFromSubscription(subscriber, res)
-	hs.clients.Add(&client)
+	hs.clients.Add(client)
 	log.Printf("[INFO] '%s:%s' subscribed to '%s'\n", client.Name, client.Uuid, client.Event)
 	log.Printf("[INFO] '%s' now has %d subscribers", subscriber.Event, hs.clients.Len(subscriber.Event))
-	hs.mutex.Unlock()
 
 	// Clean up on client disconnect
-	defer hs.ClientDisconnect(&client, subscriber)
+	defer hs.ClientDisconnect(client, subscriber)
 
 	for {
 		select {
@@ -75,12 +71,9 @@ func (hs *HeyoServer) Subscription(
 }
 
 func (hs *HeyoServer) ClientDisconnect(client *model.Client, subscriber *rpc.Subscriber) {
-	hs.mutex.Lock()
 	hs.clients.Remove(client)
-	hs.mutex.Unlock()
-	if client.MessageChan != nil {
-		close(client.MessageChan)
-	}
+	// Close after Remove: Sends that still hold the client return at once.
+	client.Close()
 	log.Printf("[INFO] '%s:%s' disconnected from '%s'\n", client.Name, client.Uuid, client.Event)
 	log.Printf("[INFO] '%s' now has %d subscribers", subscriber.Event, hs.clients.Len(subscriber.Event))
 }
