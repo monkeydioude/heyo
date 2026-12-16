@@ -16,8 +16,11 @@ import (
 type Streams = mapvec.MapVec[string, grpc.ServerStreamingClient[rpc.Message]]
 
 type Client struct {
-	RpcClient   rpc.BrokerClient
-	streams     Streams
+	RpcClient rpc.BrokerClient
+	streams   Streams
+	// streamsMu guards streams. It is not mutex: Listener holds mutex while a
+	// callback runs, and a callback may call Listen.
+	streamsMu   sync.Mutex
 	Uuid        string
 	ctx         context.Context
 	ctxCancelFn context.CancelFunc
@@ -89,7 +92,7 @@ func (cl *Client) Listen(
 		return fmt.Errorf("%w: %w", ErrSubscriptionFailed, err)
 	}
 	log.Printf("[INFO] subscribed to '%s'\n", event)
-	cl.streams.Add(event, stream)
+	cl.addStream(event, stream)
 	// err = cl.Handshake(stream)
 	// if err != nil {
 	// 	log.Printf("[ERR ] event '%s': %s \n", event, err.Error())
@@ -102,6 +105,13 @@ func (cl *Client) Listen(
 		}
 	}()
 	return nil
+}
+
+// addStream records a subscription's stream; safe for concurrent Listen calls.
+func (cl *Client) addStream(event string, stream grpc.ServerStreamingClient[rpc.Message]) {
+	cl.streamsMu.Lock()
+	defer cl.streamsMu.Unlock()
+	cl.streams.Add(event, stream)
 }
 
 func (cl *Client) Send(event string, msg *rpc.Message) error {
