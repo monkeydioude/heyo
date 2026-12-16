@@ -12,6 +12,6 @@ func (Vec Vec[T]) Push(value T) Vec[T] {
 	return append(Vec, value)
 }
 
-func (Vec Vec[T]) DeleteFunc(value T, condFn func(T) bool) Vec[T] {
+func (Vec Vec[T]) DeleteFunc(condFn func(T) bool) Vec[T] {
 	return slices.DeleteFunc(Vec, condFn)
 }
