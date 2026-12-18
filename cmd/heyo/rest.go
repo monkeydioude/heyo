@@ -1,12 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/monkeydioude/heyo/internal/consts"
+	"github.com/monkeydioude/heyo/internal/service/runtimestats"
 	"github.com/oklog/run"
 )
 
@@ -16,8 +18,17 @@ func healthcheck(w http.ResponseWriter, req *http.Request) {
 	w.Write([]byte("{\"health\": \"OK\"}"))
 }
 
+// stats tells how heyo is doing: goroutines, memory and CPU time.
+func stats(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(runtimestats.Read()); err != nil {
+		log.Println("[ERR ] failed to write stats:", err)
+	}
+}
+
 func restRouting(mux *http.ServeMux) {
 	mux.HandleFunc("/heyo/healthcheck", healthcheck)
+	mux.HandleFunc("/heyo/stats", stats)
 }
 
 func restServer(runGroup *run.Group) {
