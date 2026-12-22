@@ -30,7 +30,7 @@ dev:
 
 .PHONY: test
 test:
-	@go test -v ./...
+	@go test -v -race ./...
 
 DEFAULT_CERT_PATH=cmd/tools/test_server/certs
 CERT_PATH ?= ${DEFAULT_CERT_PATH}
