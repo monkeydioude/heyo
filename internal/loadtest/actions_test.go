@@ -3,6 +3,7 @@ package loadtest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -143,4 +144,34 @@ func TestStoppedActorSkipsActions(t *testing.T) {
 
 	assert.Empty(t, broker.enqueued)
 	assert.Equal(t, Second{}, a.counters.Take(), "skipped actions are not counted")
+}
+
+func newFakeBrokers(n int) []*fakeBroker {
+	brokers := make([]*fakeBroker, n)
+	for i := range brokers {
+		brokers[i] = &fakeBroker{ack: okAck}
+	}
+	return brokers
+}
+
+func TestEveryKindGoesThroughEveryConnection(t *testing.T) {
+	for _, conns := range []int{1, 2, 3, 4, 8} {
+		t.Run(fmt.Sprintf("%d connections", conns), func(t *testing.T) {
+			brokers := newFakeBrokers(conns)
+			a := newTestActor(t, brokers[0])
+			a.brokers = nil
+			for _, b := range brokers {
+				a.brokers = append(a.brokers, b)
+			}
+
+			for slot := range uint64(conns) * uint64(kindCount) {
+				a.Do(slot)
+			}
+
+			for i, b := range brokers {
+				assert.Len(t, b.streams, 1, "connection %d: one subscribe", i)
+				assert.Len(t, b.enqueued, 2, "connection %d: one publish, one publish-empty", i)
+			}
+		})
+	}
 }

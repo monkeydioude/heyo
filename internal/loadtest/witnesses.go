@@ -29,7 +29,7 @@ func (r *run) startWitness(ctx context.Context, topic, i int, record *Record) er
 		ClientId: fmt.Sprintf("%s-witness-%d-%d", r.cfg.RunID, topic, i),
 		Name:     "loadtest-witness",
 	}
-	broker := r.deps.Brokers[i%len(r.deps.Brokers)]
+	broker := r.witnessBroker(topic, i)
 	stream, cancel, err := openStream(ctx, broker, subscriber, r.cfg.CallTimeout)
 	if err != nil {
 		return fmt.Errorf("witness could not subscribe: %w", err)
@@ -43,6 +43,11 @@ func (r *run) startWitness(ctx context.Context, topic, i int, record *Record) er
 		}
 	}()
 	return nil
+}
+
+func (r *run) witnessBroker(topic, i int) rpc.BrokerClient {
+	n := topic*r.cfg.Witnesses + i
+	return r.deps.Brokers[n%len(r.deps.Brokers)]
 }
 
 func (r *run) waitWitnessesReady(ctx context.Context) error {

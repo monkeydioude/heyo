@@ -137,7 +137,7 @@ func (r *run) newActor(ctx context.Context) *Actor {
 func (r *run) prefill(actor *Actor) {
 	for i := range r.cfg.Subscribers {
 		clientID := fmt.Sprintf("%s-pre-%d", r.cfg.RunID, i)
-		if err := actor.subscribe(uint64(i), uint64(i), clientID); err != nil {
+		if err := actor.subscribe(uint64(i), clientID); err != nil {
 			r.counters.Failed(Subscribe)
 		}
 	}
