@@ -32,6 +32,9 @@ type Actor struct {
 }
 
 func (a *Actor) Do(slot uint64) {
+	if a.stopped() {
+		return
+	}
 	kind := KindOf(slot)
 	err := a.perform(kind, slot)
 	a.counters.Done(kind)
@@ -55,15 +58,18 @@ func (a *Actor) perform(kind Kind, slot uint64) error {
 	}
 }
 
+func (a *Actor) stopped() bool {
+	return a.ctx.Err() != nil
+}
+
 func (a *Actor) subscribe(slot, topic uint64, clientID string) error {
-	ctx, cancel := context.WithCancel(a.ctx)
-	stream, err := a.broker(slot).Subscription(ctx, &rpc.Subscriber{
+	subscriber := &rpc.Subscriber{
 		Event:    a.topics.Busy(topic),
 		ClientId: clientID,
 		Name:     "loadtest",
-	})
+	}
+	stream, cancel, err := openStream(a.ctx, a.broker(slot), subscriber, a.timeout)
 	if err != nil {
-		cancel()
 		return err
 	}
 	sub := &churnSub{cancel: cancel}

@@ -14,7 +14,7 @@ type Config struct {
 	Subscribers int           // churning subscribers alive at a time, on average
 	PayloadSize int           // bytes in each published message
 	Workers     int           // actions that may be in flight at once
-	CallTimeout time.Duration // deadline of one publish
+	CallTimeout time.Duration // deadline of one publish, and of opening one subscription
 	LossGrace   time.Duration // time a witness has to receive an acked message
 	Limits      Limits
 }

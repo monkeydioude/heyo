@@ -24,17 +24,20 @@ func (r *run) startWitnesses(ctx context.Context) error {
 }
 
 func (r *run) startWitness(ctx context.Context, topic, i int, record *Record) error {
-	stream, err := r.deps.Brokers[i%len(r.deps.Brokers)].Subscription(ctx, &rpc.Subscriber{
+	subscriber := &rpc.Subscriber{
 		Event:    r.topics.Busy(uint64(topic)),
 		ClientId: fmt.Sprintf("%s-witness-%d-%d", r.cfg.RunID, topic, i),
 		Name:     "loadtest-witness",
-	})
+	}
+	broker := r.deps.Brokers[i%len(r.deps.Brokers)]
+	stream, cancel, err := openStream(ctx, broker, subscriber, r.cfg.CallTimeout)
 	if err != nil {
 		return fmt.Errorf("witness could not subscribe: %w", err)
 	}
 	w := NewWitness(record)
 	r.witnesses = append(r.witnesses, w)
 	go func() {
+		defer cancel()
 		if err := w.Watch(stream); err != nil {
 			r.dropped <- err
 		}

@@ -72,21 +72,20 @@ func quickConfig(t *testing.T) Config {
 	return cfg
 }
 
-func runAgainst(t *testing.T, cfg Config, broker rpc.BrokerClient, probe Probe) (error, string) {
+func runAgainst(cfg Config, broker rpc.BrokerClient, probe Probe) (error, string) {
 	var out bytes.Buffer
 	err := Run(context.Background(), cfg, Deps{Brokers: []rpc.BrokerClient{broker}, Probe: probe, Out: &out})
 	return err, out.String()
 }
 
 func TestRunPassesOnAHealthyHeyo(t *testing.T) {
-	err, out := runAgainst(t, quickConfig(t), startHeyo(t), fakeProbe{})
+	err, out := runAgainst(quickConfig(t), startHeyo(t), fakeProbe{})
 
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "PASS")
 	assert.Contains(t, out, "0 lost, 0 duplicated")
 }
 
-// isNumbered tells a witnessed message from probes and empty-topic ones.
 func isNumbered(msg *rpc.Message) bool {
 	_, err := strconv.ParseUint(msg.MessageId, 10, 64)
 	return err == nil
@@ -105,7 +104,7 @@ func (b *lossyBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc
 }
 
 func TestRunCatchesLostMessages(t *testing.T) {
-	err, out := runAgainst(t, quickConfig(t), &lossyBroker{BrokerClient: startHeyo(t)}, fakeProbe{})
+	err, out := runAgainst(quickConfig(t), &lossyBroker{BrokerClient: startHeyo(t)}, fakeProbe{})
 
 	requireFailure(t, err, CritDelivery)
 	assert.Contains(t, out, "never reached a witness")
@@ -121,7 +120,7 @@ func (b doublingBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...gr
 }
 
 func TestRunCatchesDuplicatedMessages(t *testing.T) {
-	err, out := runAgainst(t, quickConfig(t), doublingBroker{startHeyo(t)}, fakeProbe{})
+	err, out := runAgainst(quickConfig(t), doublingBroker{startHeyo(t)}, fakeProbe{})
 
 	requireFailure(t, err, CritDelivery)
 	assert.Contains(t, out, "twice")
@@ -137,7 +136,7 @@ func (b failingBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grp
 }
 
 func TestRunFailsWhenEveryPublishFails(t *testing.T) {
-	err, out := runAgainst(t, quickConfig(t), failingBroker{startHeyo(t)}, fakeProbe{})
+	err, out := runAgainst(quickConfig(t), failingBroker{startHeyo(t)}, fakeProbe{})
 
 	requireFailure(t, err, CritErrors)
 	assert.Contains(t, out, "actions failed in one second")
@@ -162,10 +161,44 @@ func (endedStream) Recv() (*rpc.Message, error) {
 }
 
 func TestRunFailsWhenHeyoDropsStreams(t *testing.T) {
-	err, out := runAgainst(t, quickConfig(t), droppingBroker{startHeyo(t)}, fakeProbe{})
+	err, out := runAgainst(quickConfig(t), droppingBroker{startHeyo(t)}, fakeProbe{})
 
 	requireFailure(t, err, CritErrors)
 	assert.Contains(t, out, "subscriber streams")
+}
+
+type mutedBroker struct{ rpc.BrokerClient }
+
+func (b mutedBroker) Subscription(
+	ctx context.Context, in *rpc.Subscriber, opts ...grpc.CallOption,
+) (grpc.ServerStreamingClient[rpc.Message], error) {
+	if !strings.Contains(in.ClientId, "-sub-") {
+		return b.BrokerClient.Subscription(ctx, in, opts...)
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestRunDoesNotHangOnStuckSubscriptions(t *testing.T) {
+	cfg := quickConfig(t)
+	cfg.Duration = time.Minute
+	cfg.CallTimeout = time.Minute // only stopping the load can free the stuck workers
+	cfg.LossGrace = 2 * time.Minute
+	cfg.Limits.SlowSeconds = 2
+	broker := mutedBroker{startHeyo(t)}
+	done := make(chan error, 1)
+
+	go func() {
+		err, _ := runAgainst(cfg, broker, fakeProbe{})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		requireFailure(t, err, CritRate)
+	case <-time.After(15 * time.Second):
+		t.Fatal("the run hangs: stuck subscriptions block the stop")
+	}
 }
 
 func TestRunStopsWhenHeyoGoesDown(t *testing.T) {
@@ -181,7 +214,7 @@ func TestRunStopsWhenHeyoGoesDown(t *testing.T) {
 	}}
 	start := time.Now()
 
-	err, _ := runAgainst(t, cfg, startHeyo(t), probe)
+	err, _ := runAgainst(cfg, startHeyo(t), probe)
 
 	requireFailure(t, err, CritDown)
 	assert.Less(t, time.Since(start), 10*time.Second, "the run stops at once, not after a minute")
@@ -200,7 +233,7 @@ func TestRunCatchesARateThatCannotBeHeld(t *testing.T) {
 	cfg.Workers = 2 // 2 workers * 20 publishes/s each is far below 400 actions/s
 	cfg.Limits.SlowSeconds = 2
 
-	err, out := runAgainst(t, cfg, slowBroker{startHeyo(t)}, fakeProbe{})
+	err, out := runAgainst(cfg, slowBroker{startHeyo(t)}, fakeProbe{})
 
 	requireFailure(t, err, CritRate)
 	assert.Contains(t, out, "slots had no free worker")
@@ -217,7 +250,7 @@ func TestRunCatchesGoroutinesLeftAfterTheRun(t *testing.T) {
 		return runtimestats.Snapshot{Goroutines: 500} // and it never goes down
 	}}
 
-	err, out := runAgainst(t, cfg, startHeyo(t), probe)
+	err, out := runAgainst(cfg, startHeyo(t), probe)
 
 	requireFailure(t, err, CritGrowth)
 	assert.Contains(t, out, "kept 500 goroutines after the run, 10 before")
@@ -227,7 +260,7 @@ func TestRunRefusesABadConfig(t *testing.T) {
 	cfg := quickConfig(t)
 	cfg.Rate = 0
 
-	err, _ := runAgainst(t, cfg, startHeyo(t), fakeProbe{})
+	err, _ := runAgainst(cfg, startHeyo(t), fakeProbe{})
 
 	var failure *Failure
 	assert.Error(t, err)

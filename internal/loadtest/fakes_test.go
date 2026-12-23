@@ -45,6 +45,7 @@ type fakeBroker struct {
 	ack      *rpc.Ack
 	err      error
 	subErr   error
+	hang     bool // never opens a subscription: waits for the caller to give up
 	enqueued []*rpc.Message
 	streams  []*fakeStream
 }
@@ -56,7 +57,13 @@ func (b *fakeBroker) Enqueue(_ context.Context, in *rpc.Message, _ ...grpc.CallO
 	return b.ack, b.err
 }
 
-func (b *fakeBroker) Subscription(ctx context.Context, _ *rpc.Subscriber, _ ...grpc.CallOption) (grpc.ServerStreamingClient[rpc.Message], error) {
+func (b *fakeBroker) Subscription(
+	ctx context.Context, _ *rpc.Subscriber, _ ...grpc.CallOption,
+) (grpc.ServerStreamingClient[rpc.Message], error) {
+	if b.hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.subErr != nil {

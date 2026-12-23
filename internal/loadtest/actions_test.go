@@ -31,7 +31,6 @@ func newTestActor(t *testing.T, broker *fakeBroker) *Actor {
 	}
 }
 
-// slotOf is the first slot of the given kind.
 func slotOf(k Kind) uint64 { return uint64(k) }
 
 func TestPublishSendsANumberedMessageAndRecordsTheAck(t *testing.T) {
@@ -119,4 +118,29 @@ func TestSubscribeErrorIsCounted(t *testing.T) {
 
 	assert.Equal(t, int64(1), a.counters.Take().Failed[Subscribe])
 	assert.Zero(t, a.pool.Len())
+}
+
+func TestSubscribeThatHeyoNeverOpensIsAnError(t *testing.T) {
+	a := newTestActor(t, &fakeBroker{hang: true})
+	a.timeout = 50 * time.Millisecond
+
+	a.Do(slotOf(Subscribe))
+
+	assert.Equal(t, int64(1), a.counters.Take().Failed[Subscribe])
+	assert.Zero(t, a.pool.Len())
+}
+
+func TestStoppedActorSkipsActions(t *testing.T) {
+	broker := &fakeBroker{ack: okAck}
+	a := newTestActor(t, broker)
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	a.ctx = stopped
+
+	for kind := range kindCount {
+		a.Do(slotOf(kind))
+	}
+
+	assert.Empty(t, broker.enqueued)
+	assert.Equal(t, Second{}, a.counters.Take(), "skipped actions are not counted")
 }

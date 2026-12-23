@@ -46,7 +46,7 @@ func registerFlags(fs *flag.FlagSet, o *options) {
 	fs.IntVar(&c.Subscribers, "subscribers", c.Subscribers, "churning subscribers alive at a time")
 	fs.IntVar(&c.PayloadSize, "payload", c.PayloadSize, "bytes per message")
 	fs.IntVar(&c.Workers, "workers", c.Workers, "actions in flight at most")
-	fs.DurationVar(&c.CallTimeout, "timeout", c.CallTimeout, "deadline of one publish")
+	fs.DurationVar(&c.CallTimeout, "timeout", c.CallTimeout, "deadline of one publish, and of opening one subscription")
 	fs.DurationVar(&c.LossGrace, "loss-grace", c.LossGrace, "time a witness has to receive an acked message")
 	fs.Float64Var(&l.MinRateRatio, "min-rate", l.MinRateRatio, "share of the rate that must be kept")
 	fs.Float64Var(&l.MaxErrorRatio, "max-errors", l.MaxErrorRatio, "share of one second's actions that may fail (0: none)")

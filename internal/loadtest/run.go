@@ -81,7 +81,7 @@ func (r *run) execute(ctx context.Context) error {
 	r.prefill(actor)
 
 	started := time.Now()
-	err := r.load(ctx, actor)
+	err := r.load(ctx, actor, stopLoad)
 	r.summary.Elapsed = time.Since(started)
 	if err == nil {
 		err = r.drain(ctx)

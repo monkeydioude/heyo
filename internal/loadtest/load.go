@@ -7,9 +7,25 @@ import (
 	"time"
 )
 
-func (r *run) load(ctx context.Context, actor *Actor) error {
+func (r *run) load(ctx context.Context, actor *Actor, stopLoad context.CancelFunc) error {
+	jobs, workers := r.startWorkers(actor)
+	stopDispatch := r.startDispatch(jobs)
+
+	r.report.Header()
+	err := r.monitor(ctx)
+
+	stopDispatch()
+	if err != nil {
+		stopLoad()
+	}
+	close(jobs)
+	workers.Wait()
+	return err
+}
+
+func (r *run) startWorkers(actor *Actor) (chan uint64, *sync.WaitGroup) {
 	jobs := make(chan uint64, r.cfg.Workers)
-	var workers sync.WaitGroup
+	workers := &sync.WaitGroup{}
 	for range r.cfg.Workers {
 		workers.Add(1)
 		go func() {
@@ -19,20 +35,20 @@ func (r *run) load(ctx context.Context, actor *Actor) error {
 			}
 		}()
 	}
-	stop := make(chan struct{})
+	return jobs, workers
+}
+
+func (r *run) startDispatch(jobs chan<- uint64) (stop func()) {
+	stopped := make(chan struct{})
 	dispatched := make(chan struct{})
 	go func() {
 		defer close(dispatched)
-		r.dispatch(jobs, stop)
+		r.dispatch(jobs, stopped)
 	}()
-
-	r.report.Header()
-	err := r.monitor(ctx)
-	close(stop)
-	<-dispatched
-	close(jobs)
-	workers.Wait()
-	return err
+	return func() {
+		close(stopped)
+		<-dispatched
+	}
 }
 
 func (r *run) dispatch(jobs chan<- uint64, stop <-chan struct{}) {
