@@ -2,7 +2,15 @@
 // memory and CPU time. It backs the /heyo/stats endpoint.
 package runtimestats
 
-import "runtime"
+import (
+	"runtime"
+	"runtime/metrics"
+)
+
+const (
+	heapMetric = "/memory/classes/heap/objects:bytes"
+	sysMetric  = "/memory/classes/total:bytes"
+)
 
 type Snapshot struct {
 	Goroutines int     `json:"goroutines"`
@@ -12,12 +20,22 @@ type Snapshot struct {
 }
 
 func Read() Snapshot {
-	var mem runtime.MemStats
-	runtime.ReadMemStats(&mem)
+	mem := []metrics.Sample{
+		{Name: heapMetric},
+		{Name: sysMetric},
+	}
+	metrics.Read(mem)
 	return Snapshot{
 		Goroutines: runtime.NumGoroutine(),
-		HeapBytes:  mem.HeapAlloc,
-		SysBytes:   mem.Sys,
+		HeapBytes:  uint64Of(mem[0]),
+		SysBytes:   uint64Of(mem[1]),
 		CPUSeconds: cpuSeconds(),
 	}
+}
+
+func uint64Of(s metrics.Sample) uint64 {
+	if s.Value.Kind() != metrics.KindUint64 {
+		return 0
+	}
+	return s.Value.Uint64()
 }

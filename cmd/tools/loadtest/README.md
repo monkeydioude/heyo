@@ -15,9 +15,11 @@ HEYO_BIN=/path/to/heyo make loadtest                 # load another heyo build
 (8022 and 19393, which must be free), runs the load, and stops both. If heyo
 dies, the runner stops the load at once and prints heyo's panic.
 
-To load a heyo that is already running, run the program directly:
+To load a heyo that is already running, run the program directly. Start that
+heyo with `HEYO_STATS=1` for the growth checks (`make loadtest` does it for you):
 
 ```sh
+HEYO_STATS=1 ./heyo                    # on the heyo machine, not in production
 go run ./cmd/tools/loadtest -addr host:8022 -http http://host:19393 -rate 3000
 ```
 
@@ -48,7 +50,7 @@ One line per second:
 - `dropped`: subscriptions heyo ended without being asked;
 - `subs`: churning subscriptions alive;
 - `lost`, `dup`: messages witnesses missed or got twice;
-- `goroutines`, `heap`, `cpu`: heyo's own figures from `GET /heyo/stats`
+- `goroutines`, `heap`, `cpu`: heyo's own figures from `GET /heyo/stats`, on only with `HEYO_STATS=1`
   (`cpu` is 100% for one full core).
 
 ## When a run fails
@@ -65,6 +67,7 @@ The run stops and exits with code 1 when:
    any error), or heyo ends a single subscriber stream without being asked.
 
 Exit code 2 means the run could not be done: bad flags, or no heyo to load.
-A heyo without `/heyo/stats` (older builds) is still loaded, without the growth checks.
+A heyo without `/heyo/stats` (started without `HEYO_STATS=1`, or an older build)
+is still loaded, without the growth checks.
 
 Run `go run ./cmd/tools/loadtest -h` for every flag.

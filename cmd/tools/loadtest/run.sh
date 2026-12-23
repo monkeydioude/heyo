@@ -46,12 +46,15 @@ build() {
 	fi
 }
 
-# start_heyo runs heyo in the background. heyo takes its gRPC port from
-# $PORT: it is set here, so a PORT exported in the shell cannot move heyo.
+# start_heyo runs heyo in the background.
+# - PORT: heyo takes its gRPC port from it; set here, so a PORT exported
+#   in the shell cannot move heyo.
+# - HEYO_STATS=1: turns on /heyo/stats, off by default, for the growth checks.
 # Its INFO lines, one per message, are dropped to keep the log small;
 # warnings, errors and panics stay.
 start_heyo() {
-	PORT="$GRPC_PORT" "$WORK/heyo" > >(grep --line-buffered -v ' \[INFO\] ' >"$HEYO_LOG") 2>&1 &
+	PORT="$GRPC_PORT" HEYO_STATS=1 "$WORK/heyo" \
+		> >(grep --line-buffered -v ' \[INFO\] ' >"$HEYO_LOG") 2>&1 &
 	HEYO_PID=$!
 	local i
 	for i in $(seq 50); do

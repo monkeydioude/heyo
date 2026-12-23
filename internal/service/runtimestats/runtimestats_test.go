@@ -1,6 +1,7 @@
 package runtimestats
 
 import (
+	"runtime/metrics"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,4 +24,11 @@ func TestReadDescribesTheProcess(t *testing.T) {
 	assert.Positive(t, snap.HeapBytes)
 	assert.GreaterOrEqual(t, snap.SysBytes, snap.HeapBytes)
 	assert.Positive(t, snap.CPUSeconds)
+}
+
+func TestUnknownMetricReadsAsZero(t *testing.T) {
+	unknown := []metrics.Sample{{Name: "/no/such/metric:bytes"}}
+	metrics.Read(unknown)
+
+	assert.Zero(t, uint64Of(unknown[0]))
 }

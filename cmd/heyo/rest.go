@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/monkeydioude/heyo/internal/consts"
@@ -26,14 +27,29 @@ func stats(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-func restRouting(mux *http.ServeMux) {
-	mux.HandleFunc("/heyo/healthcheck", healthcheck)
-	mux.HandleFunc("/heyo/stats", stats)
+// statsEnv turns /heyo/stats on. It is off by default: the endpoint shows
+// heyo's internals to anyone who reaches the REST port, so it is meant for
+// test benches such as make loadtest, not for production.
+const statsEnv = "HEYO_STATS"
+
+func statsEnabled(getenv func(string) string) bool {
+	on, err := strconv.ParseBool(getenv(statsEnv))
+	return err == nil && on
 }
 
-func restServer(runGroup *run.Group) {
+func restRouting(mux *http.ServeMux, withStats bool) {
+	mux.HandleFunc("/heyo/healthcheck", healthcheck)
+	if withStats {
+		mux.HandleFunc("/heyo/stats", stats)
+	}
+}
+
+func restServer(runGroup *run.Group, withStats bool) {
 	mux := http.NewServeMux()
-	restRouting(mux)
+	restRouting(mux, withStats)
+	if withStats {
+		log.Printf("[WARN] /heyo/stats is on (%s): do not use in production", statsEnv)
+	}
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%s", consts.RestPort),
 		ReadTimeout:       3 * time.Second,

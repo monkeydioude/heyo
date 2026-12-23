@@ -11,7 +11,7 @@ import (
 	"github.com/monkeydioude/heyo/internal/service/runtimestats"
 )
 
-var ErrNoStats = errors.New("heyo has no /heyo/stats endpoint")
+var ErrNoStats = errors.New("heyo has no /heyo/stats endpoint (start it with HEYO_STATS=1)")
 
 type Probe interface {
 	Healthy(ctx context.Context) error
