@@ -49,6 +49,7 @@ func registerFlags(fs *flag.FlagSet, o *options) {
 	fs.DurationVar(&c.CallTimeout, "timeout", c.CallTimeout, "deadline of one publish")
 	fs.DurationVar(&c.LossGrace, "loss-grace", c.LossGrace, "time a witness has to receive an acked message")
 	fs.Float64Var(&l.MinRateRatio, "min-rate", l.MinRateRatio, "share of the rate that must be kept")
+	fs.Float64Var(&l.MaxErrorRatio, "max-errors", l.MaxErrorRatio, "share of one second's actions that may fail (0: none)")
 	fs.IntVar(&l.SlowSeconds, "slow-seconds", l.SlowSeconds, "seconds in a row under min-rate that fail the run")
 	fs.IntVar(&l.MaxGoroutines, "max-goroutines", l.MaxGoroutines, "heyo goroutines that fail the run")
 	fs.Uint64Var(&l.MaxHeapBytes, "max-heap", l.MaxHeapBytes, "heyo heap bytes that fail the run")

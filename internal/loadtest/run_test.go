@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,7 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 func startHeyo(t *testing.T) rpc.BrokerClient {
@@ -122,6 +125,47 @@ func TestRunCatchesDuplicatedMessages(t *testing.T) {
 
 	requireFailure(t, err, CritDelivery)
 	assert.Contains(t, out, "twice")
+}
+
+type failingBroker struct{ rpc.BrokerClient }
+
+func (b failingBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc.CallOption) (*rpc.Ack, error) {
+	if in.MessageId == "probe" {
+		return b.BrokerClient.Enqueue(ctx, in, opts...)
+	}
+	return nil, status.Error(codes.Internal, "heyo is broken")
+}
+
+func TestRunFailsWhenEveryPublishFails(t *testing.T) {
+	err, out := runAgainst(t, quickConfig(t), failingBroker{startHeyo(t)}, fakeProbe{})
+
+	requireFailure(t, err, CritErrors)
+	assert.Contains(t, out, "actions failed in one second")
+}
+
+type droppingBroker struct{ rpc.BrokerClient }
+
+func (b droppingBroker) Subscription(ctx context.Context, in *rpc.Subscriber, opts ...grpc.CallOption) (grpc.ServerStreamingClient[rpc.Message], error) {
+	stream, err := b.BrokerClient.Subscription(ctx, in, opts...)
+	if err != nil || strings.Contains(in.ClientId, "-witness-") {
+		return stream, err
+	}
+	return endedStream{stream}, nil
+}
+
+type endedStream struct {
+	grpc.ServerStreamingClient[rpc.Message]
+}
+
+func (endedStream) Recv() (*rpc.Message, error) {
+	return nil, status.Error(codes.Unavailable, "stream ended by heyo")
+}
+
+func TestRunFailsWhenHeyoDropsStreams(t *testing.T) {
+	err, out := runAgainst(t, quickConfig(t), droppingBroker{startHeyo(t)}, fakeProbe{})
+
+	requireFailure(t, err, CritErrors)
+	assert.Contains(t, out, "subscriber streams")
 }
 
 func TestRunStopsWhenHeyoGoesDown(t *testing.T) {

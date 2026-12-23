@@ -62,6 +62,17 @@ func (s Second) Errors() int64 {
 	return sum(s.Failed)
 }
 
+func (s Second) Succeeded() int64 {
+	return s.Actions() - s.Errors()
+}
+
+func (s Second) ErrorRatio() float64 {
+	if s.Actions() == 0 {
+		return 0
+	}
+	return float64(s.Errors()) / float64(s.Actions())
+}
+
 func (s *Second) Add(o Second) {
 	for k := range kindCount {
 		s.Done[k] += o.Done[k]

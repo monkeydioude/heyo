@@ -13,6 +13,7 @@ const (
 	CritDelivery = "delivery"
 	CritRate     = "rate not held"
 	CritGrowth   = "growth"
+	CritErrors   = "errors"
 )
 
 type Failure struct {
@@ -28,6 +29,7 @@ type Limits struct {
 	MinRateRatio   float64       // share of the set rate that must be kept...
 	SlowSeconds    int           // ...except for at most this many seconds in a row
 	HealthFailures int           // failed healthchecks in a row that mean heyo is down
+	MaxErrorRatio  float64       // share of one second's actions that may fail
 	MaxGoroutines  int           // heyo goroutines that must never be passed
 	MaxHeapBytes   uint64        // heyo heap that must never be passed
 	LeakMargin     int           // goroutines heyo may keep above its level from before the run
@@ -39,6 +41,7 @@ func DefaultLimits() Limits {
 		MinRateRatio:   0.9,
 		SlowSeconds:    3,
 		HealthFailures: 3,
+		MaxErrorRatio:  0.01,
 		MaxGoroutines:  100_000,
 		MaxHeapBytes:   2 << 30,
 		LeakMargin:     50,
@@ -50,6 +53,9 @@ func (l Limits) validate() error {
 	var errs []error
 	if l.MinRateRatio <= 0 || l.MinRateRatio > 1 {
 		errs = append(errs, errors.New("min rate ratio must be in (0, 1]"))
+	}
+	if l.MaxErrorRatio < 0 || l.MaxErrorRatio > 1 {
+		errs = append(errs, errors.New("max error ratio must be in [0, 1]"))
 	}
 	if l.SlowSeconds < 1 || l.HealthFailures < 1 {
 		errs = append(errs, errors.New("slow seconds and health failures must be at least 1"))
@@ -82,7 +88,7 @@ func NewJudge(limits Limits, rate float64) *Judge {
 }
 
 func (j *Judge) Check(s Sample) error {
-	return firstFailure(j.health(s), delivery(s.Lost, s.Duplicates), j.rate(s), j.ceilings(s))
+	return firstFailure(j.health(s), delivery(s.Lost, s.Duplicates), j.failed(s.Counts), j.rate(s), j.ceilings(s))
 }
 
 func (j *Judge) health(s Sample) *Failure {
@@ -97,9 +103,23 @@ func (j *Judge) health(s Sample) *Failure {
 	return &Failure{CritDown, fmt.Sprintf("healthcheck failed %d times in a row: %v", j.unhealthy, s.HealthErr)}
 }
 
+// failed fails on a second where too many actions failed, or on any churn
+// stream heyo ended without being asked.
+func (j *Judge) failed(c Second) *Failure {
+	if c.Dropped > 0 {
+		return &Failure{CritErrors, fmt.Sprintf("heyo dropped %d subscriber streams in one second", c.Dropped)}
+	}
+	if c.ErrorRatio() > j.limits.MaxErrorRatio {
+		return &Failure{CritErrors, fmt.Sprintf("%d of %d actions failed in one second (%.1f%%, limit %.1f%%)",
+			c.Errors(), c.Actions(), 100*c.ErrorRatio(), 100*j.limits.MaxErrorRatio)}
+	}
+	return nil
+}
+
+// rate counts only the actions that succeeded: failing fast is not keeping up.
 func (j *Judge) rate(s Sample) *Failure {
 	floor := j.target * j.limits.MinRateRatio
-	if float64(s.Counts.Actions()) >= floor {
+	if float64(s.Counts.Succeeded()) >= floor {
 		j.slow = 0
 		return nil
 	}
@@ -107,8 +127,8 @@ func (j *Judge) rate(s Sample) *Failure {
 	if j.slow < j.limits.SlowSeconds {
 		return nil
 	}
-	return &Failure{CritRate, fmt.Sprintf("%d actions/s for %d s in a row, %.0f wanted (%d slots had no free worker)",
-		s.Counts.Actions(), j.slow, floor, s.Counts.Missed)}
+	return &Failure{CritRate, fmt.Sprintf("%d successful actions/s for %d s in a row, %.0f wanted (%d slots had no free worker)",
+		s.Counts.Succeeded(), j.slow, floor, s.Counts.Missed)}
 }
 
 func (j *Judge) ceilings(s Sample) *Failure {

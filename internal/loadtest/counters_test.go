@@ -41,3 +41,14 @@ func TestSecondAdd(t *testing.T) {
 	assert.Equal(t, int64(3), total.Missed)
 	assert.Equal(t, int64(3), total.Dropped)
 }
+
+func TestSucceededLeavesFailedActionsOut(t *testing.T) {
+	s := Second{Done: [kindCount]int64{10, 10, 10, 10}, Failed: [kindCount]int64{0, 0, 4, 0}}
+
+	assert.Equal(t, int64(36), s.Succeeded())
+	assert.InDelta(t, 0.1, s.ErrorRatio(), 1e-9)
+}
+
+func TestErrorRatioOfAnEmptySecondIsZero(t *testing.T) {
+	assert.Zero(t, Second{}.ErrorRatio())
+}

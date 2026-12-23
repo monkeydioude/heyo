@@ -22,22 +22,38 @@ func TestDefaultFlags(t *testing.T) {
 }
 
 func TestFlagsSetRateAndDuration(t *testing.T) {
-	opts, err := parseFlags([]string{"-rate", "5000", "-duration", "10m", "-min-rate", "0.8"}, &bytes.Buffer{})
+	args := []string{
+		"-rate", "5000",
+		"-duration", "10m",
+		"-min-rate", "0.8",
+		"-max-errors", "0",
+	}
+
+	opts, err := parseFlags(args, &bytes.Buffer{})
 
 	require.NoError(t, err)
 	assert.Equal(t, 5000.0, opts.cfg.Rate)
 	assert.Equal(t, 10*time.Minute, opts.cfg.Duration)
 	assert.Equal(t, 0.8, opts.cfg.Limits.MinRateRatio)
+	assert.Zero(t, opts.cfg.Limits.MaxErrorRatio)
 }
 
 func TestBadFlagsAreReported(t *testing.T) {
-	for _, args := range [][]string{{"-rate", "fast"}, {"-rate", "0"}, {"-conns", "0"}} {
-		var stderr bytes.Buffer
+	badFlags := map[string][]string{
+		"rate is not a number":      {"-rate", "fast"},
+		"rate is zero":              {"-rate", "0"},
+		"no connection to heyo":     {"-conns", "0"},
+		"error ratio is above 100%": {"-max-errors", "2"},
+	}
+	for why, args := range badFlags {
+		t.Run(why, func(t *testing.T) {
+			var stderr bytes.Buffer
 
-		_, err := parseFlags(args, &stderr)
+			_, err := parseFlags(args, &stderr)
 
-		assert.Error(t, err, args)
-		assert.NotEmpty(t, stderr.String(), args)
+			assert.Error(t, err)
+			assert.NotEmpty(t, stderr.String(), "the error is printed")
+		})
 	}
 }
 

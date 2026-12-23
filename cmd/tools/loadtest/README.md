@@ -58,8 +58,11 @@ The run stops and exits with code 1 when:
 1. **heyo down**: the healthcheck fails 3 times in a row, or heyo dies;
 2. **delivery**: a witness misses an acked message (after `-loss-grace`) or gets one twice;
 3. **rate not held**: under 90% of `-rate` for 3 seconds in a row (`-min-rate`, `-slow-seconds`);
+   only actions that succeeded count, so a heyo that fails fast does not hold the rate;
 4. **growth**: heyo passes `-max-goroutines` or `-max-heap`, or still has more
-   than `-leak-margin` goroutines above its starting level once every client has left.
+   than `-leak-margin` goroutines above its starting level once every client has left;
+5. **errors**: more than 1% of one second's actions fail (`-max-errors`, `0` fails on
+   any error), or heyo ends a single subscriber stream without being asked.
 
 Exit code 2 means the run could not be done: bad flags, or no heyo to load.
 A heyo without `/heyo/stats` (older builds) is still loaded, without the growth checks.
