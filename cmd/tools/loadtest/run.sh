@@ -10,8 +10,8 @@
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/heyo-loadtest.XXXXXX")
 HEYO_LOG="$WORK/heyo.log"
-GRPC_PORT=8022 # heyo's ports are fixed in internal/consts
-REST_PORT=19393
+GRPC_PORT=8022  # heyo listens there because start_heyo sets PORT
+REST_PORT=19393 # fixed in internal/consts
 HEYO_PID=""
 LOAD_PID=""
 
@@ -46,10 +46,12 @@ build() {
 	fi
 }
 
-# start_heyo runs heyo in the background. Its INFO lines, one per message,
-# are dropped to keep the log small; warnings, errors and panics stay.
+# start_heyo runs heyo in the background. heyo takes its gRPC port from
+# $PORT: it is set here, so a PORT exported in the shell cannot move heyo.
+# Its INFO lines, one per message, are dropped to keep the log small;
+# warnings, errors and panics stay.
 start_heyo() {
-	"$WORK/heyo" > >(grep --line-buffered -v ' \[INFO\] ' >"$HEYO_LOG") 2>&1 &
+	PORT="$GRPC_PORT" "$WORK/heyo" > >(grep --line-buffered -v ' \[INFO\] ' >"$HEYO_LOG") 2>&1 &
 	HEYO_PID=$!
 	local i
 	for i in $(seq 50); do
