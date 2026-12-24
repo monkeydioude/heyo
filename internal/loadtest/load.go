@@ -95,7 +95,8 @@ func (r *run) monitor(ctx context.Context) error {
 
 func (r *run) witnessDropped(ctx context.Context, streamErr error) error {
 	if err := r.deps.Probe.Healthy(ctx); err != nil {
-		return &Failure{CritDown, fmt.Sprintf("heyo stopped answering: %v (witness stream: %v)", err, streamErr)}
+		detail := fmt.Sprintf("heyo stopped answering: %v (witness stream: %v)", err, streamErr)
+		return &Failure{CritDown, detail}
 	}
 	return &Failure{CritDelivery, "heyo dropped a witness: " + streamErr.Error()}
 }

@@ -25,7 +25,8 @@ func TestWitnessRecordsNumberedMessages(t *testing.T) {
 	s.msgs <- &rpc.Message{MessageId: "probe"}
 	s.msgs <- &rpc.Message{MessageId: "7"}
 	s.msgs <- &rpc.Message{MessageId: "7"}
-	assert.Eventually(t, func() bool { return record.Duplicates() == 1 }, time.Second, time.Millisecond)
+	duplicatedOne := func() bool { return record.Duplicates() == 1 }
+	assert.Eventually(t, duplicatedOne, time.Second, time.Millisecond)
 	w.Stop()
 	s.fail <- errors.New("closed")
 

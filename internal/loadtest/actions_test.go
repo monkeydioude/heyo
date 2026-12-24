@@ -109,7 +109,8 @@ func TestSubscriptionEndedByHeyoIsCountedAsDropped(t *testing.T) {
 
 	broker.lastStream().fail <- errors.New("connection reset")
 
-	assert.Eventually(t, func() bool { return a.counters.Take().Dropped == 1 }, time.Second, time.Millisecond)
+	droppedOne := func() bool { return a.counters.Take().Dropped == 1 }
+	assert.Eventually(t, droppedOne, time.Second, time.Millisecond)
 }
 
 func TestSubscribeErrorIsCounted(t *testing.T) {

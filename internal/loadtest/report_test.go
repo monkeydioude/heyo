@@ -18,7 +18,9 @@ func TestCPUMeterGivesTheShareOfACoreSinceLastCall(t *testing.T) {
 }
 
 func TestPeakKeepsTheHighest(t *testing.T) {
-	p := peak(runtimestats.Snapshot{Goroutines: 5, HeapBytes: 100}, runtimestats.Snapshot{Goroutines: 3, HeapBytes: 200})
+	before := runtimestats.Snapshot{Goroutines: 5, HeapBytes: 100}
+	now := runtimestats.Snapshot{Goroutines: 3, HeapBytes: 200}
+	p := peak(before, now)
 
 	assert.Equal(t, 5, p.Goroutines)
 	assert.Equal(t, uint64(200), p.HeapBytes)

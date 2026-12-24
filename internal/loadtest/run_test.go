@@ -29,7 +29,8 @@ func startHeyo(t *testing.T) rpc.BrokerClient {
 	srv := grpc.NewServer()
 	rpc.RegisterBrokerServer(srv, server.NewHeyoServer(ctx))
 	go srv.Serve(lis)
-	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	plainText := grpc.WithTransportCredentials(insecure.NewCredentials())
+	conn, err := grpc.NewClient(lis.Addr().String(), plainText)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		conn.Close()
@@ -74,7 +75,12 @@ func quickConfig(t *testing.T) Config {
 
 func runAgainst(cfg Config, broker rpc.BrokerClient, probe Probe) (error, string) {
 	var out bytes.Buffer
-	err := Run(context.Background(), cfg, Deps{Brokers: []rpc.BrokerClient{broker}, Probe: probe, Out: &out})
+	deps := Deps{
+		Brokers: []rpc.BrokerClient{broker},
+		Probe:   probe,
+		Out:     &out,
+	}
+	err := Run(context.Background(), cfg, deps)
 	return err, out.String()
 }
 
@@ -96,7 +102,9 @@ type lossyBroker struct {
 	n atomic.Int64
 }
 
-func (b *lossyBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc.CallOption) (*rpc.Ack, error) {
+func (b *lossyBroker) Enqueue(
+	ctx context.Context, in *rpc.Message, opts ...grpc.CallOption,
+) (*rpc.Ack, error) {
 	if isNumbered(in) && b.n.Add(1)%10 == 0 {
 		return okAck, nil
 	}
@@ -112,7 +120,9 @@ func TestRunCatchesLostMessages(t *testing.T) {
 
 type doublingBroker struct{ rpc.BrokerClient }
 
-func (b doublingBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc.CallOption) (*rpc.Ack, error) {
+func (b doublingBroker) Enqueue(
+	ctx context.Context, in *rpc.Message, opts ...grpc.CallOption,
+) (*rpc.Ack, error) {
 	if isNumbered(in) {
 		b.BrokerClient.Enqueue(ctx, in, opts...)
 	}
@@ -128,7 +138,9 @@ func TestRunCatchesDuplicatedMessages(t *testing.T) {
 
 type failingBroker struct{ rpc.BrokerClient }
 
-func (b failingBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc.CallOption) (*rpc.Ack, error) {
+func (b failingBroker) Enqueue(
+	ctx context.Context, in *rpc.Message, opts ...grpc.CallOption,
+) (*rpc.Ack, error) {
 	if in.MessageId == "probe" {
 		return b.BrokerClient.Enqueue(ctx, in, opts...)
 	}
@@ -144,7 +156,9 @@ func TestRunFailsWhenEveryPublishFails(t *testing.T) {
 
 type droppingBroker struct{ rpc.BrokerClient }
 
-func (b droppingBroker) Subscription(ctx context.Context, in *rpc.Subscriber, opts ...grpc.CallOption) (grpc.ServerStreamingClient[rpc.Message], error) {
+func (b droppingBroker) Subscription(
+	ctx context.Context, in *rpc.Subscriber, opts ...grpc.CallOption,
+) (grpc.ServerStreamingClient[rpc.Message], error) {
 	stream, err := b.BrokerClient.Subscription(ctx, in, opts...)
 	if err != nil || strings.Contains(in.ClientId, "-witness-") {
 		return stream, err
@@ -222,7 +236,9 @@ func TestRunStopsWhenHeyoGoesDown(t *testing.T) {
 
 type slowBroker struct{ rpc.BrokerClient }
 
-func (b slowBroker) Enqueue(ctx context.Context, in *rpc.Message, opts ...grpc.CallOption) (*rpc.Ack, error) {
+func (b slowBroker) Enqueue(
+	ctx context.Context, in *rpc.Message, opts ...grpc.CallOption,
+) (*rpc.Ack, error) {
 	time.Sleep(50 * time.Millisecond)
 	return b.BrokerClient.Enqueue(ctx, in, opts...)
 }

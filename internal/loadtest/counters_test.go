@@ -34,7 +34,12 @@ func TestTakeReturnsTheCountsAndResets(t *testing.T) {
 
 func TestSecondAdd(t *testing.T) {
 	total := Second{Missed: 1}
-	total.Add(Second{Done: [kindCount]int64{1, 2, 3, 4}, Failed: [kindCount]int64{0, 0, 1, 0}, Missed: 2, Dropped: 3})
+	total.Add(Second{
+		Done:    [kindCount]int64{1, 2, 3, 4},
+		Failed:  [kindCount]int64{0, 0, 1, 0},
+		Missed:  2,
+		Dropped: 3,
+	})
 
 	assert.Equal(t, int64(10), total.Actions())
 	assert.Equal(t, int64(1), total.Errors())

@@ -50,7 +50,9 @@ type fakeBroker struct {
 	streams  []*fakeStream
 }
 
-func (b *fakeBroker) Enqueue(_ context.Context, in *rpc.Message, _ ...grpc.CallOption) (*rpc.Ack, error) {
+func (b *fakeBroker) Enqueue(
+	_ context.Context, in *rpc.Message, _ ...grpc.CallOption,
+) (*rpc.Ack, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.enqueued = append(b.enqueued, in)

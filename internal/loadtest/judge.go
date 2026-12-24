@@ -88,7 +88,13 @@ func NewJudge(limits Limits, rate float64) *Judge {
 }
 
 func (j *Judge) Check(s Sample) error {
-	return firstFailure(j.health(s), delivery(s.Lost, s.Duplicates), j.failed(s.Counts), j.rate(s), j.ceilings(s))
+	return firstFailure(
+		j.health(s),
+		delivery(s.Lost, s.Duplicates),
+		j.failed(s.Counts),
+		j.rate(s),
+		j.ceilings(s),
+	)
 }
 
 func (j *Judge) health(s Sample) *Failure {
@@ -100,18 +106,21 @@ func (j *Judge) health(s Sample) *Failure {
 	if j.unhealthy < j.limits.HealthFailures {
 		return nil
 	}
-	return &Failure{CritDown, fmt.Sprintf("healthcheck failed %d times in a row: %v", j.unhealthy, s.HealthErr)}
+	detail := fmt.Sprintf("healthcheck failed %d times in a row: %v", j.unhealthy, s.HealthErr)
+	return &Failure{CritDown, detail}
 }
 
 // failed fails on a second where too many actions failed, or on any churn
 // stream heyo ended without being asked.
 func (j *Judge) failed(c Second) *Failure {
 	if c.Dropped > 0 {
-		return &Failure{CritErrors, fmt.Sprintf("heyo dropped %d subscriber streams in one second", c.Dropped)}
+		detail := fmt.Sprintf("heyo dropped %d subscriber streams in one second", c.Dropped)
+		return &Failure{CritErrors, detail}
 	}
 	if c.ErrorRatio() > j.limits.MaxErrorRatio {
-		return &Failure{CritErrors, fmt.Sprintf("%d of %d actions failed in one second (%.1f%%, limit %.1f%%)",
-			c.Errors(), c.Actions(), 100*c.ErrorRatio(), 100*j.limits.MaxErrorRatio)}
+		detail := fmt.Sprintf("%d of %d actions failed in one second (%.1f%%, limit %.1f%%)",
+			c.Errors(), c.Actions(), 100*c.ErrorRatio(), 100*j.limits.MaxErrorRatio)
+		return &Failure{CritErrors, detail}
 	}
 	return nil
 }
@@ -127,8 +136,10 @@ func (j *Judge) rate(s Sample) *Failure {
 	if j.slow < j.limits.SlowSeconds {
 		return nil
 	}
-	return &Failure{CritRate, fmt.Sprintf("%d successful actions/s for %d s in a row, %.0f wanted (%d slots had no free worker)",
-		s.Counts.Succeeded(), j.slow, floor, s.Counts.Missed)}
+	detail := fmt.Sprintf(
+		"%d successful actions/s for %d s in a row, %.0f wanted (%d slots had no free worker)",
+		s.Counts.Succeeded(), j.slow, floor, s.Counts.Missed)
+	return &Failure{CritRate, detail}
 }
 
 func (j *Judge) ceilings(s Sample) *Failure {
@@ -136,10 +147,14 @@ func (j *Judge) ceilings(s Sample) *Failure {
 		return nil
 	}
 	if s.Stats.Goroutines > j.limits.MaxGoroutines {
-		return &Failure{CritGrowth, fmt.Sprintf("heyo has %d goroutines, limit %d", s.Stats.Goroutines, j.limits.MaxGoroutines)}
+		detail := fmt.Sprintf("heyo has %d goroutines, limit %d",
+			s.Stats.Goroutines, j.limits.MaxGoroutines)
+		return &Failure{CritGrowth, detail}
 	}
 	if s.Stats.HeapBytes > j.limits.MaxHeapBytes {
-		return &Failure{CritGrowth, fmt.Sprintf("heyo heap is %s, limit %s", megabytes(s.Stats.HeapBytes), megabytes(j.limits.MaxHeapBytes))}
+		detail := fmt.Sprintf("heyo heap is %s, limit %s",
+			megabytes(s.Stats.HeapBytes), megabytes(j.limits.MaxHeapBytes))
+		return &Failure{CritGrowth, detail}
 	}
 	return nil
 }
@@ -158,8 +173,9 @@ func leak(before, after runtimestats.Snapshot, margin int) *Failure {
 	if after.Goroutines <= before.Goroutines+margin {
 		return nil
 	}
-	return &Failure{CritGrowth, fmt.Sprintf("heyo kept %d goroutines after the run, %d before (margin %d)",
-		after.Goroutines, before.Goroutines, margin)}
+	detail := fmt.Sprintf("heyo kept %d goroutines after the run, %d before (margin %d)",
+		after.Goroutines, before.Goroutines, margin)
+	return &Failure{CritGrowth, detail}
 }
 
 func firstFailure(failures ...*Failure) error {

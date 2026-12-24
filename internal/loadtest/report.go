@@ -32,7 +32,8 @@ func heyoColumns(s Sample) string {
 	if !s.HasStats {
 		return fmt.Sprintf("%10s %9s %5s", "n/a", "n/a", "n/a")
 	}
-	return fmt.Sprintf("%10d %9s %4.0f%%", s.Stats.Goroutines, megabytes(s.Stats.HeapBytes), s.CPUPercent)
+	return fmt.Sprintf("%10d %9s %4.0f%%",
+		s.Stats.Goroutines, megabytes(s.Stats.HeapBytes), s.CPUPercent)
 }
 
 func (r Reporter) Note(format string, args ...any) {
@@ -54,11 +55,15 @@ type Summary struct {
 
 func (r Reporter) Summary(s Summary) {
 	t := s.Totals
-	fmt.Fprintf(r.out, "\nactions %d in %s (%.0f/s): subscribe %d, unsubscribe %d, publish %d, publish-empty %d\n",
-		t.Actions(), s.Elapsed.Round(time.Second), float64(t.Actions())/max(s.Elapsed.Seconds(), 1),
+	perSecond := float64(t.Actions()) / max(s.Elapsed.Seconds(), 1)
+	fmt.Fprintf(r.out, "\nactions %d in %s (%.0f/s): ",
+		t.Actions(), s.Elapsed.Round(time.Second), perSecond)
+	fmt.Fprintf(r.out, "subscribe %d, unsubscribe %d, publish %d, publish-empty %d\n",
 		t.Done[Subscribe], t.Done[Unsubscribe], t.Done[Publish], t.Done[PublishEmpty])
-	fmt.Fprintf(r.out, "errors %d, missed slots %d, dropped streams %d\n", t.Errors(), t.Missed, t.Dropped)
-	fmt.Fprintf(r.out, "witnesses: %d numbered messages, %d lost, %d duplicated\n", s.Published, s.Lost, s.Duplicates)
+	fmt.Fprintf(r.out, "errors %d, missed slots %d, dropped streams %d\n",
+		t.Errors(), t.Missed, t.Dropped)
+	fmt.Fprintf(r.out, "witnesses: %d numbered messages, %d lost, %d duplicated\n",
+		s.Published, s.Lost, s.Duplicates)
 	if s.HasStats {
 		fmt.Fprintf(r.out, "heyo goroutines: %d before, peak %d, %d after; heap peak %s\n",
 			s.Before.Goroutines, s.Peak.Goroutines, s.After.Goroutines, megabytes(s.Peak.HeapBytes))
