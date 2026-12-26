@@ -32,9 +32,12 @@ The rate is shared evenly between four actions:
 | action        | what it does                                                       |
 |---------------|--------------------------------------------------------------------|
 | subscribe     | opens a subscription to a busy topic and reads it                  |
-| unsubscribe   | closes the oldest subscription, so about `-subscribers` stay alive |
+| unsubscribe   | closes the oldest subscription, or the next one to open if none is |
 | publish       | sends a numbered message to a busy topic                           |
 | publish-empty | sends to a topic nobody ever subscribed to (heyo refuses it, #9)   |
+
+A subscribe that fails cancels one unsubscribe, so about `-subscribers`
+subscriptions stay alive for the whole run.
 
 On top of that, each busy topic has a **witness**: a subscriber that stays
 for the whole run and records every numbered message it receives. A message

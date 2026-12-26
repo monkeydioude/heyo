@@ -2,6 +2,7 @@ package loadtest
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,32 @@ func TestPopOnEmptyPool(t *testing.T) {
 	_, ok := p.Pop()
 
 	assert.False(t, ok)
+}
+
+func TestPoolSizeHoldsUnderConcurrentPushesAndCloses(t *testing.T) {
+	var p Pool
+	const kept, rounds = 10, 1000
+	for range kept {
+		sub, _ := newSub()
+		p.Push(sub)
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2 * rounds)
+	for range rounds {
+		go func() {
+			defer wg.Done()
+			p.CloseOldest()
+		}()
+		go func() {
+			defer wg.Done()
+			sub, _ := newSub()
+			p.Push(sub)
+		}()
+	}
+	wg.Wait()
+
+	assert.Equal(t, kept, p.Len())
 }
 
 func TestCloseAllEndsEverySubscription(t *testing.T) {

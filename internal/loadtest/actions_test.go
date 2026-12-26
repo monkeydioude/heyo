@@ -34,6 +34,12 @@ func newTestActor(t *testing.T, broker *fakeBroker) *Actor {
 
 func slotOf(k Kind) uint64 { return uint64(k) }
 
+func doTimes(a *Actor, k Kind, times int) {
+	for range times {
+		a.Do(slotOf(k))
+	}
+}
+
 func TestPublishSendsANumberedMessageAndRecordsTheAck(t *testing.T) {
 	broker := &fakeBroker{ack: okAck}
 	a := newTestActor(t, broker)
@@ -99,6 +105,54 @@ func TestUnsubscribeWithNobodyLeftIsNotAnError(t *testing.T) {
 	a.Do(slotOf(Unsubscribe))
 
 	assert.Equal(t, Second{Done: [kindCount]int64{Unsubscribe: 1}}, a.counters.Take())
+}
+
+func TestUnsubscribeWithNobodyLeftClosesTheNextSubscription(t *testing.T) {
+	broker := &fakeBroker{}
+	a := newTestActor(t, broker)
+
+	a.Do(slotOf(Unsubscribe))
+	a.Do(slotOf(Subscribe))
+
+	assert.Zero(t, a.pool.Len())
+	assert.Error(t, broker.lastStream().ctx.Err())
+	assert.Zero(t, a.counters.Take().Dropped, "a late unsubscribe is not a drop")
+}
+
+func TestSubscribersStaySteadyWhenUnsubscribesRunAhead(t *testing.T) {
+	a := newTestActor(t, &fakeBroker{})
+	doTimes(a, Subscribe, 2)
+
+	for range 5 {
+		doTimes(a, Unsubscribe, 3)
+		doTimes(a, Subscribe, 3)
+	}
+
+	assert.Equal(t, 2, a.pool.Len())
+}
+
+func TestFailedSubscribesDoNotUseUpTheSubscribers(t *testing.T) {
+	broker := &fakeBroker{}
+	a := newTestActor(t, broker)
+	doTimes(a, Subscribe, 2)
+
+	broker.subErr = errors.New("refused")
+	doTimes(a, Subscribe, 5)
+	doTimes(a, Unsubscribe, 5)
+
+	assert.Equal(t, 2, a.pool.Len())
+}
+
+func TestFailedSubscribeCancelsALateUnsubscribe(t *testing.T) {
+	broker := &fakeBroker{subErr: errors.New("refused")}
+	a := newTestActor(t, broker)
+	a.Do(slotOf(Unsubscribe))
+	a.Do(slotOf(Subscribe))
+
+	broker.subErr = nil
+	a.Do(slotOf(Subscribe))
+
+	assert.Equal(t, 1, a.pool.Len())
 }
 
 func TestSubscriptionEndedByHeyoIsCountedAsDropped(t *testing.T) {

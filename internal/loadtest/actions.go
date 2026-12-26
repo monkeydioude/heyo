@@ -50,7 +50,7 @@ func (a *Actor) perform(kind Kind, slot uint64) error {
 		clientID := fmt.Sprintf("%s-sub-%d", a.runID, slot)
 		return a.subscribe(round, clientID)
 	case Unsubscribe:
-		a.unsubscribe()
+		a.pool.CloseOldest()
 		return nil
 	case Publish:
 		return a.publish(round)
@@ -79,6 +79,7 @@ func (a *Actor) subscribe(round uint64, clientID string) error {
 	}
 	stream, cancel, err := openStream(a.ctx, a.broker(round), subscriber, a.timeout)
 	if err != nil {
+		a.pool.SkipClose()
 		return err
 	}
 	sub := &churnSub{cancel: cancel}
@@ -96,12 +97,6 @@ func (a *Actor) drain(stream Receiver, sub *churnSub) {
 			}
 			return
 		}
-	}
-}
-
-func (a *Actor) unsubscribe() {
-	if sub, ok := a.pool.Pop(); ok {
-		sub.close()
 	}
 }
 
