@@ -32,6 +32,10 @@ dev:
 test:
 	@go test -v -race ./...
 
+.PHONY: loadtest
+loadtest:
+	@./cmd/tools/loadtest/run.sh $(ARGS)
+
 DEFAULT_CERT_PATH=cmd/tools/test_server/certs
 CERT_PATH ?= ${DEFAULT_CERT_PATH}
 
